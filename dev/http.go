@@ -170,6 +170,7 @@ func (h *HTTPServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		fi, err := os.Stat(path)
 		if err == nil && !fi.IsDir() {
 			if ofile, err := os.Open(path); err == nil {
+				defer ofile.Close()
 				http.ServeContent(w, req, req.URL.Path, fi.ModTime(), io.ReadSeeker(ofile))
 				return
 			}
