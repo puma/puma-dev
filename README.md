@@ -264,6 +264,42 @@ That CA cert is used to dynamically create certificates for your apps when acces
 
 When `-install` is used (and let's be honest, that's how you want to use puma-dev), then it listens on port 443 by default (configurable with `-install-https-port`) so you can just do `https://blah.test` to access your app via https.
 
+#### Backdating leaf certificates (e.g. for `libfaketime`)
+
+Each app's certificate has its `NotBefore` set to the current time when it's generated. If a service's clock is moved into the past (for example with [`libfaketime`](https://github.com/wolfcw/libfaketime) to test time-dependent behavior), TLS connections to it can fail because the cert appears "not yet valid" relative to that faked clock.
+
+To avoid this, set `PUMADEV_LEAF_CERT_NOT_BEFORE` before starting puma-dev to backdate the `NotBefore` of newly generated app certificates. It accepts either:
+
+- A duration, e.g. `PUMADEV_LEAF_CERT_NOT_BEFORE=48h` — backdates by that much relative to the current time whenever a cert is generated (a positive value is treated the same as its negative equivalent).
+- A fixed timestamp in [RFC3339](https://www.rfc-editor.org/rfc/rfc3339) format, e.g. `PUMADEV_LEAF_CERT_NOT_BEFORE=2026-01-01T00:00:00Z`. If it isn't in the past, it's ignored and the current time is used instead.
+
+This only affects certs generated after the variable is set — it won't retroactively re-sign certs already cached for apps you've already visited, so restart puma-dev (or `-stop` it) after changing it.
+
+**Note:** if puma-dev is running as a background service (the normal way to run it via `-install` on macOS, or via `systemd` on Linux), a plain shell `export` won't reach it — you have to set the variable where that service definition lives:
+
+- macOS (`launchd`): add an `EnvironmentVariables` entry to `~/Library/LaunchAgents/io.puma.dev.plist`, then reload it:
+
+  ```sh
+  /usr/libexec/PlistBuddy -c "Add :EnvironmentVariables dict" ~/Library/LaunchAgents/io.puma.dev.plist
+  /usr/libexec/PlistBuddy -c "Add :EnvironmentVariables:PUMADEV_LEAF_CERT_NOT_BEFORE string 48h" ~/Library/LaunchAgents/io.puma.dev.plist
+  launchctl unload ~/Library/LaunchAgents/io.puma.dev.plist
+  launchctl load ~/Library/LaunchAgents/io.puma.dev.plist
+  ```
+
+- Linux (`systemd`): add an `Environment=` line to your `puma-dev.service` unit, then reload:
+
+  ```ini
+  [Service]
+  Environment="PUMADEV_LEAF_CERT_NOT_BEFORE=48h"
+  ```
+
+  ```sh
+  sudo systemctl daemon-reload
+  sudo systemctl restart puma-dev
+  ```
+
+If you're running puma-dev directly in the foreground (e.g. `PUMADEV_LEAF_CERT_NOT_BEFORE=48h puma-dev`), a plain shell env var is enough.
+
 ### Webpack Dev Server
 
 If your app uses HTTPS then the Webpack Dev Server (WDS) should be run via SSL too to avoid browser "Mixed content" errors. While the WDS can generate its own certificates, these expire regularly and often need re-trusting in a new tab to avoid repeating console errors about `/sockjs-node/info?t=123` that break the auto-reloading of assets via WDS.
