@@ -151,6 +151,36 @@ func (c *certCache) GetCertificate(clientHello *tls.ClientHelloInfo) (*tls.Certi
 	return cert, nil
 }
 
+// leafCertNotBefore determines the NotBefore time for leaf certificates,
+// allowing it to be backdated via PUMADEV_LEAF_CERT_NOT_BEFORE so that
+// tools like libfaketime don't see certs as "not yet valid" when a
+// service's clock has been moved into the past.
+func leafCertNotBefore() time.Time {
+	now := time.Now()
+
+	value := os.Getenv("PUMADEV_LEAF_CERT_NOT_BEFORE")
+	if value == "" {
+		return now
+	}
+
+	if d, err := time.ParseDuration(value); err == nil {
+		if d > 0 {
+			d = -d
+		}
+		return now.Add(d)
+	}
+
+	if t, err := time.Parse(time.RFC3339, value); err == nil {
+		if t.Before(now) {
+			return t
+		}
+		return now
+	}
+
+	log.Printf("puma-dev: invalid PUMADEV_LEAF_CERT_NOT_BEFORE value %q, using current time", value)
+	return now
+}
+
 func makeCert(
 	parent *tls.Certificate,
 	name string,
@@ -163,8 +193,8 @@ func makeCert(
 	}
 
 	// create certificate structure with proper values
-	notBefore := time.Now()
-	notAfter := notBefore.Add(365 * 24 * time.Hour)
+	notBefore := leafCertNotBefore()
+	notAfter := time.Now().Add(365 * 24 * time.Hour)
 	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
 	serialNumber, err := rand.Int(rand.Reader, serialNumberLimit)
 	if err != nil {
