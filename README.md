@@ -184,6 +184,19 @@ Run: `puma-dev -h`
 
 You have the ability to configure most of the values that you'll use day-to-day.
 
+### Idle Apps
+
+Running apps are shut down after 15 minutes without a request. The idle timeout
+can be configured with the `-timeout` option:
+
+```shell
+puma-dev -timeout 30m
+```
+
+Puma-dev checks for idle apps every 10 seconds, so shutdown may occur slightly
+after the configured timeout. An app that was shut down due to inactivity will
+start again automatically when it receives the next request.
+
 ### Advanced Configuration
 
 Puma-dev supports loading environment variables before puma starts. It checks for the following files in this order:
@@ -352,4 +365,3 @@ To build puma-dev, follow these steps:
 Tagged builds (e.g `v0.18.0`) will automatically create [pre-release](https://github.com/puma/puma-dev/releases) with artifacts for use in the Homebrew formula.
 
 All [builds with passing tests](https://github.com/puma/puma-dev/actions) will publish binaries that are saved for 90 days.
-
